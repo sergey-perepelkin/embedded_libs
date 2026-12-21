@@ -1,15 +1,18 @@
 #ifndef UPS_H
 #define UPS_H
 
+//Driver for UPS KSTAR 30000
+
 #include "stm32f10x.h"
 
+//Modbus response information
 typedef struct {
     uint16_t responseLen; 
     uint16_t Address; 
     uint16_t devAddr; 
 } MODBUS_senddata_TypeDef;
 
-// KSTAR REGISTERS` DEFENITION
+// KSTAR REGISTERS DEFENITION
 // Input Registers(Address:3XXXX)Data Content
 
 #define input_a_phase_V 01
@@ -64,10 +67,10 @@ typedef struct {
 #define negative_battery_charge_current 36
 
 #define battery_capability 37 // %
-#define battery_support 38    // minute
-#define battery_temprature 39 // Celsium
-#define env_temperature 40    // Celsium
-#define battery_lasting 41    // minute
+#define battery_support 38    // minutes
+#define battery_temprature 39 // Celsius
+#define env_temperature 40    // Celsius
+#define battery_lasting 41    // minutes
 
 #define KVA1 62
 #define KVA2 63
@@ -77,30 +80,31 @@ typedef struct {
 #define KW3 67
 
 
-/* defines */
+// Modbus configuration
 
-#define MOD_REQ_NUM      4
-#define MOD_REQ_LENGTH   8
+#define MOD_REQ_NUM             4
+#define MOD_REQ_LENGTH          8
 
-#define MOD_READY   0
-#define MOD_BUSY    1
+#define MOD_REGISTER_OFFSET     0x30
 
-#define MOD_SLAVE_DEV_ID 0x01
-#define MOD_LENGTH_FIELD 0x75
-#define MOD_READ_INPUT 0x04
+#define MOD_READY               0
+#define MOD_BUSY                1
 
-uint16_t ModRTU_CRC(uint8_t *buf, int len);
+#define MOD_SLAVE_DEV_ID        0x01
+#define MOD_LENGTH_FIELD        0x75
+#define MOD_READ_INPUT          0x04
 
-void MB_RTS_set(int val);
-int MB_RTS_get(void);
-int MOD_req_get(void);
-void timer_init(void);
-void usartinit(void);
-int get_modbus_ready(void);
-void MOD_calc_crc(uint8_t * data, int len);
+uint16_t ModRTU_CRC(const uint8_t *buf, uint8_t len);
+
+void MB_RTS_set(uint8_t val);
+uint8_t MB_RTS_get(void);
+const uint8_t *MOD_req_get(void);
+
+void MOD_calc_crc(uint8_t *data, uint8_t len);
 void MODBUS_decode_response(void);
-void send_Uart_int(USART_TypeDef* USARTx, uint8_t *s, uint16_t len);
-
+void send_Uart_int(USART_TypeDef *USARTx, const uint8_t *data, uint16_t len);
 void Modbus_getValues(void);
-uint16_t get_input_30000_bank(int reg);
+uint16_t get_input_30000_bank(uint16_t reg);
+void MODBUS_IRQHandler(USART_TypeDef *USARTx);
+
 #endif

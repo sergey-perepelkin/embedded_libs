@@ -23,7 +23,7 @@ send_mail();
 
 */
 
-uint8_t RX_SMTP_BUF[DATA_BUF_SIZE];
+uint8_t RX_SMTP_BUF[DATA_BUF_SIZE + 1];
 uint8_t TX_SMTP_BUF[DATA_BUF_SIZE];
 
 const char SEND_HELO_COMMAND[]= "HELO localhost";
@@ -48,24 +48,27 @@ void send_mail(void) {
 
 //Set pointers to smtp mail server credentials
 uint8_t set_userpass(uint8_t* user, uint8_t* pass) {
-    smtp_username = *user;
-    smtp_password = *pass;
+    smtp_username = user;
+    smtp_password = pass;
     return 0;
 }
 
 void MakeMIME(u8 * sender, u8 * recipient, u8 * subject, u8 * content) {
-    sprintf((void*)rcptto, "rcpt to: %s\r\n", recipient);
-    sprintf((void*)mailfrom, "MAIL FROM: %s\r\n", sender);
-    sprintf((void*)MIME,   "From: %s\r\n"\
-                "To: %s\r\n"\
-                "Subject: %s\r\n"\
-                "\r\n%s\r\n"\
-                "\r\n."\
-                , sender, recipient, subject, content);
+  if (snprintf(rcptto, sizeof(rcptto), "rcpt to: %s\r\n", recipient) >= sizeof(rcptto) ||
+    snprintf(mailfrom, sizeof(mailfrom), "MAIL FROM: %s\r\n", sender) >= sizeof(mailfrom) ||
+    snprintf((char*)MIME, sizeof(MIME),
+             "From: %s\r\n"
+             "To: %s\r\n"
+             "Subject: %s\r\n"
+             "\r\n%s\r\n"
+             "\r\n.",
+             sender, recipient, subject, content) >= sizeof(MIME)) {
+    return;
+    }
 }
 
 uint8_t smtp_routine(uint8_t sn, uint8_t* destip, uint16_t destport) {
-    uint8_t ret = 1; // return value for SOCK_ERRORs
+    uint32_t ret = 1; // return value for SOCK_ERRORs
     uint16_t size = 0, sentsize=0;
     uint16_t any_port = 50000;
 
@@ -85,6 +88,8 @@ uint8_t smtp_routine(uint8_t sn, uint8_t* destip, uint16_t destport) {
             if((size = getSn_RX_RSR(sn)) > 0) { // Sn_RX_ RSR: Socket n Received Size Register, Receiving data length
                 if(size > DATA_BUF_SIZE) size = DATA_BUF_SIZE; // DATA_BUF_SIZE means user defined buffer size (array)
                 ret = recv(sn, RX_SMTP_BUF, size); // Data Receive process (H/W Rx socket buffer -> User's buffer)
+                if(ret <= 0) return ret;
+                RX_SMTP_BUF[ret] = '\0';
                 #ifdef _SMTP_DEBUG_
                 printf("%d: RECIEVED: %s \r\n",sn, RX_SMTP_BUF);
                 #endif
@@ -95,72 +100,73 @@ uint8_t smtp_routine(uint8_t sn, uint8_t* destip, uint16_t destport) {
                 switch(SMTP_STATE) {
                         case waitfor220:
                         if(strstr((const char *)RX_SMTP_BUF,"220")!=NULL) {
-                            strcpy((char*)TX_SMTP_BUF,SEND_HELO);
+                            strcpy((char*)TX_SMTP_BUF,SEND_HELO_COMMAND);
                             SMTP_STATE=waitforHELO250;
-                        break;
                         }
+                        break;
 
                         case waitforHELO250:
                         if(strstr((char *)RX_SMTP_BUF,"250")!=NULL) {
                             strcpy((char*)TX_SMTP_BUF,SEND_AUTH_COMMAND);
                             SMTP_STATE=waitforAUTH334;
-                        break;
                         }
+                        break;
 
                         case waitforAUTH334:
                         if(strstr((char *)RX_SMTP_BUF,"334")!=NULL) {
-                            base64_encode(smtp_username, strlen(smtp_username),(char*)TX_SMTP_BUF);
+                            base64_encode(smtp_username, strlen((char *)smtp_username),
+                                          (char *)TX_SMTP_BUF);
                             SMTP_STATE=waitforuser334;
-                            break;
                         }
+                        break;
 
                         case waitforuser334:
                         if(strstr((const char *)RX_SMTP_BUF,"334")!=NULL) {
-                            base64_encode(smtp_password, strlen(smtp_password),(char*)TX_SMTP_BUF);
+                            base64_encode(smtp_password,  strlen((char *)smtp_password),(char*)TX_SMTP_BUF);
                             SMTP_STATE=waitforpassword235;
-                            break;
                         }
+                        break;
 
                         case waitforpassword235:
                         if(strstr((const char *)RX_SMTP_BUF,"235")!=NULL) {
                             strcpy((char*)TX_SMTP_BUF,mailfrom);
                             SMTP_STATE=waitforsend250;
-                        break;
                         }
+                        break;
 
                         case waitforsend250:
                         if(strstr((const char *)RX_SMTP_BUF,"250")!=NULL) {
                             strcpy((char*)TX_SMTP_BUF,rcptto);
                             SMTP_STATE=waitforrcpt250;
-                        break;
                         }
+                        break;
 
                         case waitforrcpt250:
                         if(strstr((const char *)RX_SMTP_BUF,"250")!=NULL) {
                         strcpy((char*)TX_SMTP_BUF,SEND_DATA_COMMAND);
                             SMTP_STATE=waitfordate354;
-                        break;
                         }
+                        break;
 
                         case waitfordate354:
                         if(strstr((const char *)RX_SMTP_BUF,"354")!=NULL) {
                             strcpy((char*)TX_SMTP_BUF,(char*)MIME);
                             SMTP_STATE=waitformime250;
-                        break;
                         }
+                        break;
 
                         case waitformime250:
                         if(strstr((const char *)RX_SMTP_BUF,"250")!=NULL) {
                             strcpy((char*)TX_SMTP_BUF,SEND_QUIT_COMMAND);
                             SMTP_STATE=smtpidle;
-                            break;
                         }
+                        break;
 
                         default:
                         memset(TX_SMTP_BUF,0,sizeof(TX_SMTP_BUF));
                         SMTP_STATE=smtpidle;
-                        break;
                     }
+
                 strcat((char*)TX_SMTP_BUF,"\r\n");
                 size=strlen((const char*)(TX_SMTP_BUF));
                 while(size != sentsize) {

@@ -1,3 +1,11 @@
+/*
+ * SMTP client implementation based on the original HTTP library.
+ * Modified to support SMTP communication over W5500.
+ *
+ * Original implementation: HTTP client library.
+ * Modifications: SMTP protocol handling, authentication and MIME message support.
+ */
+
 #ifndef _SMTP_H_
 #define _SMTP_H_
 #include "stm32f10x.h"
